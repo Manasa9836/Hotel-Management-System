@@ -153,7 +153,7 @@ function catColor(type, name) {
 const ALL_TYPES = Object.keys(MODULES);
 const ROLES = {
   admin: { label: 'Admin', who: 'Hotel owner', color: 'var(--brass)',
-    pages: ['rooms', 'services', 'expenses', 'food', 'profit', 'reports', 'users'], add: ALL_TYPES, del: ALL_TYPES, reset: true },
+    pages: ['rooms', 'services', 'expenses', 'food', 'profit', 'reports', 'users'], add: ALL_TYPES, del: ALL_TYPES },
   frontdesk: { label: 'Front desk', who: 'Reception & dining staff', color: 'var(--jade)',
     pages: ['rooms', 'services', 'food'], add: ['rooms', 'services', 'food'], del: ['rooms', 'services', 'food'] },
   accountant: { label: 'Accountant', who: 'Finance staff', color: 'var(--violet)',
@@ -173,141 +173,141 @@ const canAdd = type => myRole().add.includes(type);
 const canDelete = type => myRole().del.includes(type);
 const addableTypes = () => FLOOR_ORDER.filter(t => MODULES[t] && canAdd(t));
 
-// The signed-in user's id is kept for this browser tab only.
-const SESSION_KEY = 'hrms-session';
-let memSession = null;
-function saveSession(id) {
-  memSession = id;
-  try { id ? sessionStorage.setItem(SESSION_KEY, id) : sessionStorage.removeItem(SESSION_KEY); } catch (e) { /* ignore */ }
+/* ===================== 3. Data layer (Supabase) ===================== */
+// The UI keeps an in-memory cache `db`. ALL reads/writes go through `api`,
+// which talks to Supabase. The publishable key below is safe to keep in
+// front-end code: the database rules (Row Level Security) decide what each
+// signed-in role may read or change. NEVER put the service_role / secret key here.
+const SUPABASE_URL = 'https://tiwmwxguizsjhfwwbzxc.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_HIFsYwILqfdJCNbuP-eT0A_npdRc4h-';
+// Supabase signs in with an email, so the username "admin" becomes admin@rms.local.
+const EMAIL_DOMAIN = 'rms.local';
+
+const sb = (typeof supabase !== 'undefined' && supabase.createClient)
+  ? supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+const emptyDb = () => ({ rooms: [], food: [], services: [], expenses: [] });
+let db = emptyDb();
+
+// App record names (camelCase) <-> database column names (snake_case).
+const TABLES = { rooms: 'room_bookings', food: 'food_orders', services: 'service_charges', expenses: 'expenses' };
+const FIELD_MAP = { date: 'entry_date', roomNo: 'room_no', roomType: 'room_type', orderType: 'order_type', paidTo: 'paid_to' };
+const PLAIN_FIELDS = ['guest', 'item', 'category', 'service', 'description', 'nights', 'rate', 'qty', 'price', 'amount'];
+const NUMBER_FIELDS = ['nights', 'rate', 'qty', 'price', 'amount'];
+// Columns the browser may send. "amount" for rooms and food is calculated by the
+// database (nights x rate, qty x price), and "Added by" is stamped by the database.
+const INSERT_FIELDS = {
+  rooms: ['date', 'guest', 'roomNo', 'roomType', 'nights', 'rate'],
+  food: ['date', 'item', 'category', 'orderType', 'qty', 'price'],
+  services: ['date', 'service', 'guest', 'roomNo', 'amount'],
+  expenses: ['date', 'category', 'description', 'paidTo', 'amount'],
+};
+
+function fromDb(row) {
+  const r = {
+    id: row.id,
+    createdBy: row.created_by_name || '',
+    createdRole: row.created_role ? (ROLES[row.created_role]?.label || row.created_role) : '',
+  };
+  Object.entries(FIELD_MAP).forEach(([camel, snake]) => { if (snake in row) r[camel] = row[snake]; });
+  PLAIN_FIELDS.forEach(k => { if (k in row) r[k] = row[k]; });
+  NUMBER_FIELDS.forEach(k => { if (k in r) r[k] = Number(r[k]); });
+  return r;
 }
-function loadSession() {
-  try { const v = sessionStorage.getItem(SESSION_KEY); if (v) return v; } catch (e) { /* ignore */ }
-  return memSession;
+function toDb(type, rec) {
+  const row = {};
+  INSERT_FIELDS[type].forEach(k => { row[FIELD_MAP[k] || k] = rec[k] === '' ? null : rec[k]; });
+  return row;
 }
 
-/* ===================== 3. Data layer ===================== */
-// The UI keeps an in-memory cache `db`. ALL reads/writes to storage go
-// through `api`. To connect your backend, replace the bodies of the api
-// functions with fetch() calls (see README.md for an example).
-const STORAGE_KEY = 'hrms-data-v3';
-const USERS_KEY = 'hrms-users-v2';
-let memUsers = null;
-let db = { rooms: [], food: [], services: [], expenses: [] };
-let memoryStore = null; // fallback if localStorage is blocked
-
-function readLocal() {
-  try { const s = localStorage.getItem(STORAGE_KEY); if (s) return JSON.parse(s); } catch (e) { /* ignore */ }
-  return memoryStore ? JSON.parse(JSON.stringify(memoryStore)) : null;
+function needSupabase() {
+  if (!sb) throw new Error('Could not load Supabase. Check your internet connection and reload the page.');
 }
-function writeLocal(data) {
-  memoryStore = data;
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) { /* ignore */ }
+
+// Supabase returns at most 1000 rows per request, so read big tables page by page.
+async function fetchTable(table) {
+  const size = 1000, rows = [];
+  for (let from = 0; ; from += size) {
+    const { data, error } = await sb.from(table).select('*')
+      .order('entry_date', { ascending: false }).order('id').range(from, from + size - 1);
+    if (error) throw new Error(error.message);
+    rows.push(...data);
+    if (data.length < size) return rows;
+  }
+}
+
+async function profileFor(userId) {
+  const { data, error } = await sb.from('profiles').select('id, name, username, role').eq('id', userId).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('This login has no staff profile yet. Ask the admin to set it up.');
+  return data;
 }
 
 const api = {
-  async fetchAll() {
-    let d = readLocal();
-    if (!d || !d.rooms) { d = seedData(); writeLocal(d); }
+  async fetchAll(role) {
+    needSupabase();
+    // Front desk cannot read expenses (the database refuses), so don't ask for them.
+    const types = Object.keys(TABLES).filter(t => t !== 'expenses' || ['admin', 'accountant'].includes(role));
+    const lists = await Promise.all(types.map(t => fetchTable(TABLES[t])));
+    const d = emptyDb();
+    types.forEach((t, i) => { d[t] = lists[i].map(fromDb); });
     return d;
   },
   async create(type, record) {
-    const d = readLocal() || { rooms: [], food: [], services: [], expenses: [] };
-    const saved = { ...record, id: uid() };
-    d[type].push(saved);
-    writeLocal(d);
-    return saved;
+    needSupabase();
+    const { data, error } = await sb.from(TABLES[type]).insert(toDb(type, record)).select().single();
+    if (error) throw new Error(error.message);
+    return fromDb(data);
   },
   async remove(type, id) {
-    const d = readLocal();
-    d[type] = d[type].filter(r => r.id !== id);
-    writeLocal(d);
-  },
-  async resetDemo() {
-    const d = seedData();
-    writeLocal(d);
-    return d;
+    needSupabase();
+    const { data, error } = await sb.from(TABLES[type]).delete().eq('id', id).select('id');
+    if (error) throw new Error(error.message);
+    if (!data || !data.length) throw new Error('The database did not allow this delete.');
   },
 
-  /* ---- users & login (replace with POST /api/login etc. — see README) ---- */
-  async fetchUsers() {
-    let u = null;
-    try { const s = localStorage.getItem(USERS_KEY); if (s) u = JSON.parse(s); } catch (e) { /* ignore */ }
-    if (!u) u = memUsers;
-    if (!u || !u.length) { u = DEMO_USERS.map(x => ({ ...x })); writeUsers(u); }
-    return u;
-  },
+  /* ---- login & staff ---- */
   async login(username, password) {
-    const users = await this.fetchUsers();
-    const u = users.find(x => x.username.toLowerCase() === String(username).trim().toLowerCase() && x.password === password);
-    if (!u) throw new Error('Wrong username or password. Check both and try again.');
-    const { password: _pw, ...safe } = u;
-    return safe;
+    needSupabase();
+    const name = String(username).trim().toLowerCase();
+    const email = name.includes('@') ? name : `${name}@${EMAIL_DOMAIN}`;
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) {
+      console.error('Supabase sign-in error:', error);
+      if (error.code === 'invalid_credentials' || /invalid login credentials/i.test(error.message)) {
+        throw new Error('Wrong username or password. Check both and try again.');
+      }
+      if (error.code === 'email_not_confirmed' || /not confirmed/i.test(error.message)) {
+        throw new Error('This account is not confirmed yet. In Supabase open Authentication → Users and confirm it.');
+      }
+      throw new Error('Could not sign in: ' + error.message);
+    }
+    try { return await profileFor(data.user.id); }
+    catch (err) { await sb.auth.signOut(); throw err; }
   },
-  async addUser(user) {
-    const users = await this.fetchUsers();
-    if (users.some(x => x.username.toLowerCase() === user.username.toLowerCase())) throw new Error(`The username "${user.username}" is already taken.`);
-    const saved = { ...user, id: uid() };
-    users.push(saved);
-    writeUsers(users);
-    const { password: _pw, ...safe } = saved;
-    return safe;
+  async logout() { if (sb) await sb.auth.signOut(); },
+  // Returns the staff member who is still signed in from an earlier visit (or null).
+  async restoreSession() {
+    if (!sb) return null;
+    const { data } = await sb.auth.getSession();
+    if (!data || !data.session) return null;
+    try { return await profileFor(data.session.user.id); }
+    catch (err) { await sb.auth.signOut(); return null; }
   },
-  async removeUser(id) {
-    writeUsers((await this.fetchUsers()).filter(x => x.id !== id));
+  async fetchUsers() {
+    needSupabase();
+    const { data, error } = await sb.from('profiles').select('id, name, username, role').order('name');
+    if (error) throw new Error(error.message);
+    return data;
+  },
+  // Creating and removing logins needs the secret key, which must never be in the browser.
+  // This comes in the next stage as a Supabase Edge Function.
+  async addUser() {
+    throw new Error('Adding staff from this page comes in the next stage. For now, add them in Supabase: Authentication → Users, then add a row in the profiles table.');
+  },
+  async removeUser() {
+    throw new Error('Removing staff from this page comes in the next stage. For now, remove them in Supabase: Authentication → Users.');
   },
 };
-function writeUsers(u) {
-  memUsers = u;
-  try { localStorage.setItem(USERS_KEY, JSON.stringify(u)); } catch (e) { /* ignore */ }
-}
-
-// Demo data: ~60 days of realistic activity so charts aren't empty.
-function seedData() {
-  const rnd = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
-  const pick = a => a[rnd(0, a.length - 1)];
-  const guests = ['Aarav Shah', 'Priya Nair', 'Rahul Verma', 'Ananya Iyer', 'Vikram Rao', 'Sneha Kulkarni',
-    'Arjun Mehta', 'Kavya Reddy', 'Rohan Das', 'Meera Pillai', 'John Mathew', 'Fatima Khan'];
-  const rates = MODULES.rooms.rates;
-  const foods = [['Masala Dosa', 'Breakfast', 120], ['Idli Vada', 'Breakfast', 90], ['Veg Thali', 'Lunch', 280],
-    ['Paneer Butter Masala', 'Dinner', 320], ['Chicken Biryani', 'Dinner', 380], ['Filter Coffee', 'Beverages', 60],
-    ['Fresh Lime Soda', 'Beverages', 90], ['Samosa Plate', 'Snacks', 80], ['Club Sandwich', 'Snacks', 220]];
-  const services = [['Laundry', 300, 900], ['Spa', 1500, 4000], ['Room Service', 200, 900],
-    ['Airport Transfer', 800, 1500], ['Gym', 200, 400]];
-  const d = { rooms: [], food: [], services: [], expenses: [] };
-  const today = new Date();
-  const by = roleKey => { const u = DEMO_USERS.find(x => x.role === roleKey); return { createdBy: u.name, createdRole: ROLES[roleKey].label }; };
-
-  for (let i = 59; i >= 0; i--) {
-    const day = addDays(today, -i);
-    const date = toISO(day);
-    for (let k = rnd(9, 15); k > 0; k--) {
-      const roomType = pick(Object.keys(rates)), nights = rnd(1, 4), rate = rates[roomType];
-      d.rooms.push({ id: uid(), date, guest: pick(guests), roomNo: String(rnd(1, 4) * 100 + rnd(1, 20)),
-        roomType, nights, rate, amount: nights * rate, ...by('frontdesk') });
-    }
-    for (let k = rnd(25, 45); k > 0; k--) {
-      const [item, category, price] = pick(foods), qty = rnd(1, 4);
-      d.food.push({ id: uid(), date, item, category, orderType: pick(['Dine-in', 'Room delivery', 'Takeaway']),
-        qty, price, amount: qty * price, ...by('frontdesk') });
-    }
-    for (let k = rnd(4, 9); k > 0; k--) {
-      const [service, lo, hi] = pick(services);
-      d.services.push({ id: uid(), date, service, guest: pick(guests), roomNo: String(rnd(1, 4) * 100 + rnd(1, 20)),
-        amount: Math.round(rnd(lo, hi) / 10) * 10, ...by('frontdesk') });
-    }
-    const dom = day.getDate();
-    const exp = (category, description, paidTo, amount) =>
-      d.expenses.push({ id: uid(), date, category, description, paidTo, amount, ...by(pick(['accountant', 'accountant', 'admin'])) });
-    if (dom === 1) exp('Salaries', 'Monthly staff salaries', 'Staff payroll', 1800000);
-    if (dom === 5) exp('Electricity', 'Monthly electricity bill', 'BESCOM', rnd(220000, 280000));
-    if (dom === 7) exp('Water', 'Monthly water bill', 'BWSSB', rnd(40000, 60000));
-    if (dom === 15) exp('Marketing', 'Online travel agency ads', 'OTA partner', rnd(100000, 150000));
-    exp('Food Supplies', 'Vegetables, dairy & groceries', 'Local supplier', rnd(6000, 10000));
-    if (i % 3 === 0) exp('Maintenance', pick(['AC servicing', 'Plumbing repair', 'Lift maintenance', 'Painting']), 'Vendor', rnd(8000, 30000));
-    if (i % 2 === 0) exp('Housekeeping', 'Linen & cleaning supplies', 'Supplier', rnd(6000, 12000));
-  }
-  return d;
-}
 
 /* ===================== 4. Calculations ===================== */
 const inRange = (r, from, to) => (!from || r.date >= from) && (!to || r.date <= to);
@@ -766,8 +766,12 @@ function openEntryForm(type) {
     inp.value = Math.max(Number(inp.min || 0), (Number(inp.value) || 0) + Number(b.dataset.step));
     refresh();
   });
+  // Saving to Supabase takes a moment; ignore extra clicks / Enter presses until it finishes,
+  // otherwise the same entry is saved twice.
+  let saving = false;
   form.addEventListener('submit', async e => {
     e.preventDefault();
+    if (saving) return;
     const again = e.submitter && e.submitter.dataset.again;
     const rec = read();
     for (const f of m.fields) {
@@ -782,6 +786,9 @@ function openEntryForm(type) {
     rec.amount = m.amount(rec);
     rec.createdBy = currentUser.name;
     rec.createdRole = ROLES[currentUser.role].label;
+    const submitButtons = form.querySelectorAll('button[type=submit]');
+    saving = true;
+    submitButtons.forEach(b => (b.disabled = true));
     try {
       const saved = await api.create(type, rec);
       db[type].push(saved);
@@ -795,6 +802,7 @@ function openEntryForm(type) {
         form.querySelector('input[type=text]')?.focus();
       } else closeDrawer();
     } catch (err) { toast('Could not save. ' + err.message, true); }
+    finally { saving = false; submitButtons.forEach(b => (b.disabled = false)); }
   });
   refresh();
   setTimeout(() => form.querySelector('input[type=text]')?.focus(), 320);
@@ -1109,14 +1117,17 @@ function setupUsersPage() {
     const b = e.target.closest('[data-del-user]'); if (!b) return;
     const users = await api.fetchUsers(), u = users.find(x => x.id === b.dataset.delUser);
     if (!u || !(await askConfirm(`Remove ${u.name}?`, `${u.name} will no longer be able to sign in.`, 'Remove'))) return;
-    await api.removeUser(u.id);
-    toast(`${u.name}'s account removed`);
-    renderUsers();
+    try {
+      await api.removeUser(u.id);
+      toast(`${u.name}'s account removed`);
+      renderUsers();
+    } catch (err) { toast(err.message, true); }
   });
 }
 
 async function renderUsers() {
-  const users = await api.fetchUsers();
+  let users;
+  try { users = await api.fetchUsers(); } catch (err) { toast('Could not load staff accounts. ' + err.message, true); return; }
   const admins = users.filter(u => u.role === 'admin').length;
   $('#usersTable').innerHTML = `<thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Floors</th><th aria-label="Remove"></th></tr></thead>
     <tbody>${users.map(u => { const r = ROLES[u.role] || { label: u.role, pages: [], color: 'var(--muted)' };
@@ -1188,6 +1199,7 @@ function showSigninStep(key) {
 
 function showLogin() {
   currentUser = null;
+  db = emptyDb();
   document.documentElement.classList.add('logged-out');
   $('#login').hidden = false;
   closeDrawer();
@@ -1196,9 +1208,8 @@ function showLogin() {
   showRoleStep();
 }
 
-function startSession(user, quiet = false) {
+async function startSession(user, quiet = false) {
   currentUser = user;
-  saveSession(user.id);
   document.documentElement.classList.remove('logged-out');
   $('#login').hidden = true;
   const r = ROLES[user.role];
@@ -1207,6 +1218,9 @@ function startSession(user, quiet = false) {
   $('#resetData').hidden = !r.reset;
   $('#addHint').hidden = !addableTypes().length;
   currentLevel = null;
+  // Load this role's records from Supabase before showing a page.
+  try { db = await api.fetchAll(user.role); } catch (err) { db = emptyDb(); toast('Could not load data: ' + err.message, true); }
+  if (!currentUser || currentUser.id !== user.id) return; // signed out while loading
   if (!quiet) toast(`Signed in as ${user.name} · ${r.label}`);
   const h = location.hash.slice(1);
   if (PAGES[h] && canView(h)) route();
@@ -1233,6 +1247,7 @@ function setupLogin() {
     try {
       const user = await api.login(u, p);
       if (user.role !== loginRole) {
+        await api.logout();
         $('#loginError').textContent = `This is a ${ROLES[user.role]?.label || user.role} account, not ${ROLES[loginRole].label}. Choose the right role, or use a ${ROLES[loginRole].label} account.`;
         return;
       }
@@ -1242,10 +1257,10 @@ function setupLogin() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && !currentUser && !$('#stepSignin').hidden) showRoleStep();
   });
-  $('#logoutBtn').addEventListener('click', () => {
+  $('#logoutBtn').addEventListener('click', async () => {
     const name = currentUser ? currentUser.name : '';
-    saveSession(null);
     showLogin();
+    await api.logout();
     if (name) toast(`${name} signed out`);
   });
 }
@@ -1310,15 +1325,6 @@ async function init() {
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName) || document.querySelector('.modal-bg');
     if (currentUser && !typing && !drawerOpen() && (e.key === 'n' || e.key === 'N') && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); quickAdd(); }
   });
-  $('#resetData').addEventListener('click', async () => {
-    if (!myRole().reset) return;
-    if (!(await askConfirm('Reset demo data?', 'This replaces every record with a fresh set of example data.', 'Reset'))) return;
-    db = await api.resetDemo();
-    toast('Demo data restored');
-    rerenderCurrent();
-  });
-
-  try { db = await api.fetchAll(); } catch (err) { toast('Could not load data: ' + err.message, true); }
   Object.keys(MODULES).forEach(buildModulePage);
   setupProfitPage();
   setupReportsPage();
@@ -1330,9 +1336,10 @@ async function init() {
     clearTimeout(rt);
     rt = setTimeout(() => { if (Math.abs(innerWidth - lastW) > 40) { lastW = innerWidth; rerenderCurrent(); } }, 250);
   });
-  // Stay signed in on reload (same tab); otherwise show the login screen.
-  const users = await api.fetchUsers(), saved = users.find(u => u.id === loadSession());
-  if (saved) { const { password: _pw, ...safe } = saved; startSession(safe, true); } else showLogin();
+  // Stay signed in on reload (Supabase remembers the session); otherwise show the login screen.
+  let saved = null;
+  try { saved = await api.restoreSession(); } catch (err) { /* fall through to the login screen */ }
+  if (saved) startSession(saved, true); else showLogin();
 }
 
 document.addEventListener('DOMContentLoaded', init);

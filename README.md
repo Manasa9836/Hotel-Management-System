@@ -3,14 +3,26 @@
 Plain HTML, CSS and JavaScript. No framework or build step.
 
 ## Run it
-Open `index.html` in any browser and sign in with one of the demo accounts below. The app starts with ~60 days of demo data saved in the browser's localStorage. Admins can use **Reset demo data** in the sidebar to regenerate it.
+The app stores its data in **Supabase** (PostgreSQL). Open `index.html` in a browser (or serve the folder, e.g. `python -m http.server 5500`, then visit http://localhost:5500) and sign in with one of the demo accounts below.
+
+### Database setup (once)
+Run these in the Supabase SQL Editor, in order:
+1. `supabase/01_schema.sql`: tables, calculated amounts, "added by" stamping and Row Level Security per role.
+2. Create 3 users in Authentication -> Users (tick *Auto Confirm User*): `admin@rms.local`, `frontdesk@rms.local`, `accounts@rms.local`.
+3. `supabase/02_seed_profiles.sql`: links each login to a name and role.
+4. `supabase/03_seed_demo_data.sql` (optional): about 60 days of demo records.
+
+The project URL and publishable key are at the top of the data layer in `app.js` (section 3). The publishable key is safe in front-end code because Row Level Security decides what each role can do. Never put the `service_role` / secret key in this repo.
+
+Note: the old "Reset demo data" button is gone. Re-run `03_seed_demo_data.sql` for fresh sample data. Adding and removing staff from the Users page needs a server-side function and is the next stage; for now add staff in the Supabase dashboard.
 
 ## Files
 | File | What it contains |
 |---|---|
 | `index.html` | Page layout: login screen, elevator navigation, module, profit, report and user pages |
 | `styles.css` | All styling, light/dark themes, responsive layout, print styles for reports |
-| `app.js` | All logic: login and roles, forms, tables, calculations, charts, routing |
+| `app.js` | All logic: Supabase data layer, login and roles, forms, tables, calculations, charts, routing |
+| `supabase/` | SQL for the database: schema + security rules, demo profiles, demo data |
 
 ## Features (in navigation order)
 1. **Rooms** (Room Revenue): add bookings (guest, room, type, nights × rate), table, revenue by room type
@@ -50,7 +62,7 @@ If the account belongs to a different role than the one chosen, sign-in is refus
 
 The roles live in `ROLES` in `app.js` (section 2b). Changing a role's `pages`, `add` or `del` list changes the whole interface.
 
-> In this front-end demo, accounts are stored in the browser (localStorage) and passwords are compared in JavaScript. That is for demonstration only; the real check belongs in the backend.
+> Sign-in uses Supabase Auth (passwords are hashed by Supabase, never stored in this code). The demo passwords above are for development only; change them before using the system for real.
 
 ## Design & interaction
 Theme: an Art Deco grand hotel (emerald + brass), dark by default with a light theme toggle.
