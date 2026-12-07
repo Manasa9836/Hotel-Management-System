@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en" class="logged-out">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Revenue Management System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Josefin+Sans:wght@400;600;700&family=Marcellus&family=Outfit:wght@300;400;500;600;700&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- ============ Login screen: 1) choose role  2) sign in ============ -->
+  <div class="login" id="login">
+    <div class="login-shell">
+      <section class="login-main">
+        <div class="brand">
+          <div class="monogram" aria-hidden="true">RMS</div>
+          <strong>Revenue Management System</strong>
+        </div>
+        <div>
+          <p class="eyebrow">Staff sign in</p>
+          <h1 class="login-title">Welcome back</h1>
+          <p class="muted">Choose the role you work in, then sign in with your staff account. Each role opens different floors of the system.</p>
+        </div>
+        <ol class="login-steps" id="loginSteps">
+          <li class="on"><span>1</span>Choose your role</li>
+          <li><span>2</span>Sign in</li>
+        </ol>
+      </section>
+
+      <section class="login-panel">
+        <!-- Step 1: role options -->
+        <div class="login-step" id="stepRole">
+          <p class="eyebrow">Step 1 of 2</p>
+          <h2>Who are you signing in as?</h2>
+          <div class="role-options" id="roleOptions" role="list"></div>
+        </div>
+
+        <!-- Step 2: sign in for the chosen role -->
+        <div class="login-step" id="stepSignin" hidden>
+          <p class="eyebrow">Step 2 of 2</p>
+          <div class="chosen-role" id="chosenRole"></div>
+          <form id="loginForm" class="login-form" novalidate>
+            <label for="loginUser">Username
+              <input id="loginUser" name="username" type="text" autocomplete="username" required>
+            </label>
+            <label for="loginPass">Password
+              <input id="loginPass" name="password" type="password" autocomplete="current-password" placeholder="Your password" required>
+            </label>
+            <p class="login-error" id="loginError" role="alert"></p>
+            <button class="btn primary login-btn" id="loginBtn" type="submit">Sign in</button>
+          </form>
+          <p class="demo-hint" id="demoHint"></p>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ============ Elevator-panel navigation ============ -->
+  <aside class="rail" id="rail">
+    <div class="brand">
+      <div class="monogram" aria-hidden="true">RMS</div>
+      <strong>Revenue Management System</strong>
+    </div>
+
+    <div class="floor-display" id="floorDisplay" aria-live="polite">
+      <div class="arrows" aria-hidden="true">
+        <svg class="arr up" viewBox="0 0 12 8"><path d="M6 0l6 8H0z"/></svg>
+        <svg class="arr down" viewBox="0 0 12 8"><path d="M6 8L0 0h12z"/></svg>
+      </div>
+      <span class="floor-code" id="floorCode">1</span>
+      <span class="floor-name" id="floorName">Rooms</span>
+    </div>
+
+    <nav class="panel" id="nav" aria-label="Floors">
+      <a href="#rooms" data-page="rooms"><span class="code">1</span><span class="name">Rooms</span></a>
+      <a href="#services" data-page="services"><span class="code">2</span><span class="name">Services</span></a>
+      <a href="#expenses" data-page="expenses"><span class="code">3</span><span class="name">Expenses</span></a>
+      <a href="#food" data-page="food"><span class="code">4</span><span class="name">Dining</span></a>
+      <a href="#profit" data-page="profit"><span class="code">5</span><span class="name">Profit</span></a>
+      <a href="#reports" data-page="reports"><span class="code">6</span><span class="name">Reports</span></a>
+      <a href="#users" data-page="users"><span class="code">7</span><span class="name">Users</span></a>
+    </nav>
+
+    <div class="rail-foot">
+      <p class="hint" id="addHint">Press <kbd>N</kbd> to add an entry</p>
+      <button id="resetData" class="btn rail-btn small" type="button">Reset demo data</button>
+    </div>
+  </aside>
+
+  <!-- ============ Main ============ -->
+  <div class="main">
+    <header class="topbar">
+      <div class="title-block">
+        <p class="eyebrow" id="pageEyebrow">Floor 1 · Rooms</p>
+        <h1 id="pageTitle">Room Revenue</h1>
+      </div>
+      <div class="top-actions">
+        <span class="date-pill" id="todayLabel"></span>
+        <button class="icon-btn" id="themeToggle" type="button" aria-label="Switch theme" title="Switch theme"></button>
+        <button class="btn primary" id="quickAdd" type="button">+ New entry</button>
+        <div class="user-chip" id="userChip"></div>
+        <button class="icon-btn" id="logoutBtn" type="button" aria-label="Sign out" title="Sign out">
+          <svg viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="content">
+      <!-- ===== Module pages (built by app.js from MODULES) ===== -->
+      <section class="page" id="page-rooms"></section>
+      <section class="page" id="page-services"></section>
+      <section class="page" id="page-expenses"></section>
+      <section class="page" id="page-food"></section>
+
+      <!-- ===== Profit (Floor 5) ===== -->
+      <section class="page" id="page-profit">
+        <div class="card filters">
+          <div class="seg" id="profitPresets">
+            <button type="button" data-preset="thisMonth" class="active">This month</button>
+            <button type="button" data-preset="lastMonth">Last month</button>
+            <button type="button" data-preset="last30">Last 30 days</button>
+            <button type="button" data-preset="thisYear">This year</button>
+          </div>
+          <label>From <input type="date" id="profitFrom"></label>
+          <label>To <input type="date" id="profitTo"></label>
+        </div>
+        <div class="profit-grid">
+          <div class="folio-wrap"><div class="folio" id="folio"></div></div>
+          <div class="profit-side">
+            <div class="stats three" id="profitKpis"></div>
+            <div class="card sim">
+              <div class="card-head">
+                <div>
+                  <h2>What-if simulator</h2>
+                  <p class="muted">Move a slider to see how price or cost changes would change profit for this period. Assumes the same number of bookings.</p>
+                </div>
+                <button class="btn ghost small" id="simReset" type="button">Reset</button>
+              </div>
+              <div id="simSliders" class="sim-sliders"></div>
+              <div id="simResult"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Reports (Floor 6) ===== -->
+      <section class="page" id="page-reports">
+        <div class="card filters">
+          <div class="seg" id="reportType">
+            <button type="button" data-type="daily" class="active">Daily</button>
+            <button type="button" data-type="weekly">Weekly</button>
+            <button type="button" data-type="monthly">Monthly</button>
+            <button type="button" data-type="yearly">Yearly</button>
+          </div>
+          <label>From <input type="date" id="repFrom"></label>
+          <label>To <input type="date" id="repTo"></label>
+          <div class="spacer"></div>
+          <button class="btn ghost" id="exportCsv" type="button">⬇ Export CSV</button>
+          <button class="btn ghost" id="printReport" type="button">Print</button>
+        </div>
+
+        <div class="print-title" id="printTitle"></div>
+
+        <div class="card">
+          <div class="card-head">
+            <div><h2>Revenue calendar</h2><p class="muted">Last 16 weeks. Darker squares mean more revenue. Click a day to open that week.</p></div>
+          </div>
+          <div id="heatmap" class="heat-wrap"></div>
+        </div>
+
+        <div class="stats" id="reportKpis"></div>
+        <div class="card">
+          <div class="card-head">
+            <div><h2 id="reportChartTitle">Daily report</h2><p class="muted">Click a legend item to show or hide it</p></div>
+          </div>
+          <div id="reportLegend" class="legend"></div>
+          <div id="reportChart" class="chart"></div>
+        </div>
+        <div class="card">
+          <div class="table-wrap"><table id="reportTable"></table></div>
+        </div>
+
+        <h2 class="section-title">Bookings &amp; activity</h2>
+        <p class="muted section-sub">How many rooms, food orders and services were booked in each period.</p>
+        <div class="stats" id="countKpis"></div>
+        <div class="card">
+          <div class="card-head"><div><h2 id="countChartTitle">Daily bookings, orders &amp; services</h2><p class="muted">Click a legend item to show or hide it</p></div></div>
+          <div id="countLegend" class="legend"></div>
+          <div id="countChart" class="chart"></div>
+        </div>
+        <div class="card">
+          <div class="table-wrap"><table id="countTable" class="count-table"></table></div>
+        </div>
+      </section>
+
+      <!-- ===== Users (Floor 7, admin only) ===== -->
+      <section class="page" id="page-users">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div><h2>Staff accounts</h2><p class="muted">Everyone who can sign in, and their role</p></div></div>
+            <div class="table-wrap"><table id="usersTable"></table></div>
+          </div>
+          <form class="card user-form" id="userForm" novalidate>
+            <div class="card-head"><div><h2>Add a staff account</h2><p class="muted">The role decides which floors they can open</p></div></div>
+            <div class="field-row">
+              <label for="nuName">Full name<input id="nuName" name="name" type="text" placeholder="e.g. Kavya Reddy" required></label>
+              <label for="nuUser">Username<input id="nuUser" name="username" type="text" placeholder="e.g. kavya" autocomplete="off" required></label>
+            </div>
+            <label for="nuPass">Password<input id="nuPass" name="password" type="password" placeholder="At least 6 characters" autocomplete="new-password" required></label>
+            <fieldset class="chips" id="nuRoles"><legend>Role</legend></fieldset>
+            <div class="form-actions"><button class="btn primary" type="submit">Add account</button></div>
+          </form>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><h2>Role permissions</h2><p class="muted">Edit = can view, add and delete. View = read only. Dash = floor hidden.</p></div></div>
+          <div class="table-wrap"><table id="permTable" class="perm-table"></table></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ============ Slide-in entry drawer ============ -->
+  <div class="drawer-bg" id="drawerBg" hidden>
+    <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+      <header class="drawer-head">
+        <div>
+          <p class="eyebrow" id="drawerEyebrow">New entry</p>
+          <h2 id="drawerTitle">New entry</h2>
+        </div>
+        <button class="icon-btn" id="drawerClose" type="button" aria-label="Close">✕</button>
+      </header>
+      <div class="drawer-body" id="drawerBody"></div>
+    </aside>
+  </div>
+
+  <div id="tooltip" class="tooltip" hidden></div>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>
