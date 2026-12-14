@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Hotel Revenue Management System</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-icon">H</span><div><b>Haven Hotel</b><small>REVENUE MANAGER</small></div></div>
+    <p class="nav-label">WORKSPACE</p>
+    <button class="nav active" data-page="dashboard">▦ <span>Dashboard</span></button>
+    <button class="nav" data-page="rooms">▤ <span>Rooms</span></button>
+    <button class="nav" data-page="bookings">▣ <span>Bookings</span></button>
+    <button class="nav" data-page="expenses">↗ <span>Expenses</span></button>
+    <button class="nav" data-page="reports">▥ <span>Reports</span></button>
+    <div class="side-note"><b>Hotel Revenue System</b><p>Manage rooms, bookings and hotel finances in one place.</p></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div><small>HOTEL OPERATIONS</small><h1 id="pageTitle">Dashboard</h1></div><div class="top-actions"><span id="today"></span><button id="themeBtn" class="icon-btn" title="Toggle dark mode">◐</button></div></header>
+    <section id="dashboard" class="page active-page">
+      <div class="welcome"><div><p class="eyebrow">OVERVIEW</p><h2>Good day, Hotel Manager</h2><p>Here is your hotel's revenue snapshot.</p></div><span class="welcome-mark">✦</span></div>
+      <div class="stats">
+        <article class="stat"><span>Total revenue</span><strong id="revenue">₹0</strong><small>Paid bookings</small></article>
+        <article class="stat"><span>Total expenses</span><strong id="expenseTotal">₹0</strong><small>Recorded expenses</small></article>
+        <article class="stat"><span>Net profit</span><strong id="profit">₹0</strong><small>Revenue minus expenses</small></article>
+        <article class="stat"><span>Occupancy rate</span><strong id="occupancy">0%</strong><small id="roomCount">0 occupied rooms</small></article>
+      </div>
+      <div class="content-grid"><article class="panel"><div class="panel-head"><div><h3>Recent bookings</h3><p>Latest guest reservations</p></div><button class="text-btn" data-goto="bookings">View all →</button></div><div class="table-wrap"><table><thead><tr><th>Guest</th><th>Room</th><th>Check-in</th><th>Amount</th><th>Payment</th></tr></thead><tbody id="recentBookings"></tbody></table></div></article>
+      <article class="panel"><div class="panel-head"><div><h3>Room status</h3><p>Current room availability</p></div></div><div id="roomStatus" class="room-status"></div></article></div>
+    </section>
+    <section id="rooms" class="page"><div class="section-head"><div><h2>Room management</h2><p>Add rooms and update room availability.</p></div><button class="primary" id="addRoomBtn">＋ Add room</button></div><article class="panel"><div class="table-wrap"><table><thead><tr><th>Room no.</th><th>Room type</th><th>Price / night</th><th>Status</th><th>Action</th></tr></thead><tbody id="roomsTable"></tbody></table></div></article></section>
+    <section id="bookings" class="page"><div class="section-head"><div><h2>Bookings</h2><p>Manage guest reservations and payments.</p></div><button class="primary" id="addBookingBtn">＋ New booking</button></div><article class="panel"><div class="table-wrap"><table><thead><tr><th>Guest</th><th>Room</th><th>Check-in</th><th>Check-out</th><th>Amount</th><th>Payment</th><th>Action</th></tr></thead><tbody id="bookingsTable"></tbody></table></div></article></section>
+    <section id="expenses" class="page"><div class="section-head"><div><h2>Expenses</h2><p>Track hotel operating costs.</p></div><button class="primary" id="addExpenseBtn">＋ Add expense</button></div><article class="panel"><div class="table-wrap"><table><thead><tr><th>Expense</th><th>Date</th><th>Amount</th><th>Action</th></tr></thead><tbody id="expensesTable"></tbody></table></div></article></section>
+    <section id="reports" class="page"><div class="section-head"><div><h2>Financial report</h2><p>Summary based on the records currently saved in this browser.</p></div><button class="primary" id="printBtn">Print report</button></div><div class="stats"><article class="stat"><span>Paid revenue</span><strong id="reportRevenue">₹0</strong></article><article class="stat"><span>Expenses</span><strong id="reportExpenses">₹0</strong></article><article class="stat"><span>Net profit / loss</span><strong id="reportProfit">₹0</strong></article><article class="stat"><span>Total bookings</span><strong id="reportBookings">0</strong></article></div><article class="panel report-note"><h3>How the report is calculated</h3><p>Paid revenue is the sum of bookings marked as Paid. Net profit is calculated as paid revenue minus all recorded expenses. This is a student project demonstration and does not replace audited hotel accounts.</p><button class="secondary" id="exportBtn">Download CSV data</button></article></section>
+    <footer>Hotel Revenue Management System <span>Demo data is saved in this browser.</span></footer>
+  </main>
+  <dialog id="recordDialog"><form id="recordForm" method="dialog"><div class="dialog-head"><h3 id="dialogTitle">Add record</h3><button type="button" class="icon-btn" id="closeDialog">×</button></div><div id="formFields" class="form-fields"></div><div class="dialog-actions"><button type="button" class="secondary" id="cancelDialog">Cancel</button><button class="primary" type="submit">Save record</button></div></form></dialog>
+  <div id="toast" class="toast"></div>
+  <script src="app.js"></script>
+</body></html>
