@@ -1,0 +1,49 @@
+Reviewed the HTML, CSS and JS together. This is a static review, I haven't run it. The code is clean overall (HTML is escaped, validation exists, the empty states are handled), but I found real bugs.
+
+**🔴 High**
+
+| # | Bug | Why |
+|---|-----|-----|
+| 1 | Seed data is inconsistent | Amit's booking is active today for room 101, but 101 shows "Available". Room 103 has a future booking but also shows "Available". Occupancy shows 33% when it should be 50%. |
+| 2 | No double-booking check | Because of #1, you can book room 101 again for the same dates. Even with correct data, the code only checks `status === "Available"`, never date overlap. |
+| 3 | Room status is a manual flag | A booking sets the room "Occupied" immediately, even if check-in is next month. Checkout never frees the room. Deleting one booking frees the room even if it has another booking. |
+| 4 | `dateOffset` uses `toISOString()` (UTC) | In IST, between 12:00am and 5:30am, "today" returns yesterday. This breaks the default expense date and the seed dates. Use local year/month/day instead. |
+
+**🟠 Medium**
+
+| # | Bug | Why |
+|---|-----|-----|
+| 5 | Whitespace-only input passes | `required` accepts `"   "`, then `.trim()` saves an empty customer, room or expense name. Check after the trim. |
+| 6 | CSV formula injection | A name like `=HYPERLINK(...)` runs when the file is opened in Excel. Prefix values starting with `= + - @` with `'`. |
+| 7 | Dark-mode toggle is missing on mobile | CSS hides `.sidebar-bottom` at 760px or less, and the toggle button is inside it. |
+| 8 | Charts ignore dark mode | The Chart.js text and grid colors are fixed. The legend will be hard to read on dark panels. |
+| 9 | Chart month labels aren't sorted | Labels come from `Set` insertion order, not date order. A single month shows just one dot on the line chart. |
+| 10 | Errors look like success | "Room already exists" shows in the same green toast as success. |
+| 11 | `localStorage` has no try/catch | If storage is blocked, the script throws at load and nothing works. |
+
+**🟡 Low**
+- Labels have no `for`, so clicking a label doesn't focus its input and screen readers can't read it.
+- The × button has no `aria-label`, the modal has no `role="dialog"`, and Esc doesn't close it.
+- Past check-in dates are allowed, and there's no max on amount, so a huge number breaks the layout (`nowrap`).
+- Amount is typed by hand, not calculated from nights × price.
+- `money()` rounds to 0 decimals, so paise are hidden.
+- Chart.js CDN isn't version-pinned and has no offline message.
+- Data is lost on refresh (expected for a demo).
+- "Recent bookings" sorts by id, not by date.
+
+**🧪 Top test cases**
+
+| ID | Steps | Expected |
+|----|-------|----------|
+| TC1 | Book room 101 for dates overlapping Amit | Should be rejected (currently allowed ❌) |
+| TC2 | Add a booking with check-in 2 weeks from now | Room shouldn't show Occupied today (currently does ❌) |
+| TC3 | Customer name = 3 spaces | Validation error (currently saved ❌) |
+| TC4 | Expense named `=1+1`, export CSV, open in Excel | Shown as text, not a formula (❌) |
+| TC5 | Check-out equal to check-in | "Check-out must be after check-in" |
+| TC6 | Duplicate room number "101" and "101 " | Rejected both times |
+| TC7 | Mark paid, then check revenue, profit and charts | All update |
+| TC8 | Delete a booking, then check the room status | Room is Available (only if no other booking) |
+| TC9 | Width under 760px | Can you still find the dark toggle? (❌) |
+| TC10 | Block the Chart.js CDN | App still works, with a message |
+
+**Next step:** want me to send fixed code for bugs 1 to 6 (with a proper overlap check), or the full test case sheet?
